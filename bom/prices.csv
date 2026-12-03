@@ -1,1 +1,7 @@
 MPN,Manufacturer,Price_INR_100,Source,Date,Notes
+TL431AIDBZR,Texas Instruments,4.4,LCSC C23892: $0.0745 at 5+ down to $0.0427 at 6000+ (about $0.05 at 100); $1 = INR 88,2026-11-30,ESTIMATE. Owner's screenshot: Robu.in INR 10 at qty 1. Drawn in the schematic. Circuit (TL431 + 390 R + 22 uF) about INR 5.5 against the INR 5 cap
+"TL431AIDBZR,215",Nexperia,3.9,LCSC C79737: about $0.044 at 100+ (undated snapshot); $1 = INR 88,2026-11-30,ESTIMATE. Same DBZ pinout as TI by name; circuit about INR 5.0
+TL431A-YK,PJSEMI,2.8,LCSC C2977367: $0.0318 at 20+ (undated snapshot); $1 = INR 88,2026-11-30,ESTIMATE. +/-0.5 %; confirm anode on pin 3 before use; circuit about INR 4
+TL431A,R+O,3.4,LCSC C54830631: $0.0389 at 100+ (undated snapshot); $1 = INR 88,2026-11-30,ESTIMATE. +/-0.5 %; confirm anode on pin 3 before use
+USB4085-GF-A,GCT,53,DigiKey GBP 0.68 at 1 / 0.43 at 700; Future $0.505 at 700; Element14 SGD 0.857 at 250; about $0.60 at 100; $1 = INR 88,2026-11-30,ESTIMATE. Through-hole USB-C now in the schematic (owner 2026-11-30)
+USB4105-GF-A,GCT,49,DigiKey $0.5595 at 100 (cut tape); LCSC C3020560 $0.64-0.67 at 100+; $1 = INR 88,2026-11-30,ESTIMATE. Replaced by USB4085-GF-A; kept for the delta

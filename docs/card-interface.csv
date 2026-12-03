@@ -1,1 +1,51 @@
 pin,signal,function,direction,capability,notes
+1,GND,GND,power,,Ground; one end of the connector
+2,GND,GND,power,,
+3,+3V3,PWR,power,,3.3 V from the base-card LDO; MCU-card budget about 0.25 A (02_Specifications S-5)
+4,+3V3,PWR,power,,Second 3.3 V contact (vibration redundancy)
+5,+5V,PWR,power,,5 V from the base-card buck; at most 0.1 A; only for a future card that needs another rail (BASE-11)
+6,IF_VBUS_USB,PWR,out,,USB-C VBUS from the MCU card's USB-C into the base-card diode-OR; at most 1.5 A
+7,GND,GND,power,,Ground before the analog block
+8,GND,GND,power,,
+9,IF_AI1,ADC,in,ADC channel,0 to 2.40 V from the AI1 op-amp; ADC full scale 2.495 V (TL431 at VREF+ on the MCU card)
+10,IF_AI2,ADC,in,ADC channel,As AI1
+11,IF_AI3,ADC,in,ADC channel,As AI1
+12,IF_AI4,ADC,in,ADC channel,As AI1
+13,IF_HS_IS,ADC,in,ADC channel,TPS274160B current sense; channel picked by HS_SEL1/2 (MCU lines, pins open)
+14,IF_VIN_MON,ADC,in,ADC channel,VIN_SYS through a divider (0 to 2.5 V for 0 to 36 V); power-fail detect and the relay rule at low input (02_Specifications S-6)
+15,GND,GND,power,,Ground between the analog block and the digital lines
+16,GND,GND,power,,
+17,IF_DI1,GPIO_IN,in,timer input capture or counter clock,Pulse counter 1; opto output with pull-up on the base card
+18,IF_DI2,GPIO_IN,in,timer input capture or counter clock,Pulse counter 2
+19,IF_DI3,GPIO_IN,in,EXTI,
+20,IF_DI4,GPIO_IN,in,EXTI,
+21,IF_DI5,GPIO_IN,in,EXTI,
+22,IF_DI6,GPIO_IN,in,EXTI,
+23,IF_HS_IN1,PWM,out,timer PWM channel,High-side output 1, to TPS274160B EN1 through 10 k; PWM a few hundred Hz
+24,IF_HS_IN2,PWM,out,timer PWM channel,As HS_IN1
+25,IF_HS_IN3,PWM,out,timer PWM channel,As HS_IN1
+26,IF_HS_IN4,PWM,out,timer PWM channel,As HS_IN1
+27,IF_XO1,PWM,out,timer PWM channel,Extra output 1; type open (D-41a); unfitted on the model with Ethernet
+28,IF_XO2,PWM,out,timer PWM channel,Extra output 2; as XO1
+29,IF_OUT_EN,GPIO_OUT,out,push-pull,High = relay coil supply on; pull-down on the base card keeps it off while the MCU is in reset
+30,IF_SPARE4,SPARE,bidir,GPIO,Reserved (was the external watchdog WDI - removed 2026-11-30)
+31,IF_SPARE5,SPARE,bidir,GPIO,Reserved (was NRST from the external watchdog - removed 2026-11-30)
+32,IF_I2C_INT_N,GPIO_IN,in,EXTI,Wired-OR open drain: battery board + I2C port; pull-up on the base card
+33,IF_I2C_SCL,I2C_SCL,out,I2C master 400 kHz,Pull-ups on the base card; battery board + I2C port (+ RTC PCF8523 on the C5 card)
+34,IF_I2C_SDA,I2C_SDA,bidir,I2C master 400 kHz,
+35,IF_CAN_TX,CAN_TX,out,FDCAN TX (CAN 2.0B accepted - FB-1),To CA-IS2062A
+36,IF_CAN_RX,CAN_RX,in,FDCAN RX,
+37,IF_RS485_TX,UART_TX,out,USART TX,Field RS-485 (CA-IS2092W)
+38,IF_RS485_RX,UART_RX,in,USART RX,
+39,IF_RS485_DE,UART_DE,out,USART hardware DE (GPIO accepted),Receiver enable tied active on the base card
+40,IF_SB_TX,UART_TX,out,USART TX >= 2 Mbit/s,Stack bus (THVD1420)
+41,IF_SB_RX,UART_RX,in,USART RX >= 2 Mbit/s,
+42,IF_SB_DE,UART_DE,out,USART hardware DE,Kept even if D-39 later drives DE from inverted TXD
+43,IF_4G_TXD,UART_TX,out,USART TX 921.6 kbit/s,4G UART link (02_Specifications section 2)
+44,IF_4G_RXD,UART_RX,in,USART RX,
+45,IF_4G_RTS,UART_RTS,out,USART hardware flow control,
+46,IF_4G_CTS,UART_CTS,in,USART hardware flow control,
+47,IF_SPARE1,SPARE,bidir,GPIO + ADC + timer if possible,Reserved
+48,IF_SPARE2,SPARE,bidir,GPIO,Reserved
+49,IF_SPARE3,SPARE,bidir,GPIO,Reserved
+50,GND,GND,power,,Ground at the far end (return for the UART lines)
