@@ -154,6 +154,15 @@ def card_connector(D, rows, card, id_type, id_rev, conn):
             b.pin_lab(j, pin, sig, 2)
     b.decap(C("10u", "0805", notes="3.3 V entry"), "C1", 106.68, 25.4)
     b.decap(C("10u", "0805", notes="5 V entry"), "C2", 116.84, 25.4, rail="+5V")
+    # each card is its own project (owner, 2026-12-07): its supplies enter through J1, so flag them here for ERC
+    for i, net in enumerate(("+3V3", "+5V", "GND")):
+        p = (132.08 + i * 7.62, 20.32)
+        if net == "GND":
+            b.gnd(p)
+            b.flag(p, "u")
+        else:
+            b.rail(net, p, "u")
+            b.flag(p, "d")
     for k, (tag, net, (rt, rb), refs) in enumerate((("type", "CARD_ID_TYPE", id_type, ("R1", "R2")),
                                                    ("revision", "CARD_ID_REV", id_rev, ("R3", "R4")))):
         top = R(rt, dnp=rt == "DNP", notes="card ID: " + tag) if rt != "DNP" else R("10k", dnp=True, notes="card ID: " + tag)
@@ -353,7 +362,7 @@ def card_support(D, flag=True):
     b.shunt(C("22u", "0805", notes="stability: the TL431 may oscillate with 0.01-6 uF; 22 uF keeps > 10 uF after DC bias"),
             "C2", (nd[0] + 5 * G, nd[1]))
     b.rail("VREF_2V5", n2, "u")
-    if flag:      # one flag for the whole project: VREF_2V5 is a global power net shared by both card pages
+    if flag:      # one project per card (owner, 2026-12-07): each card flags its own VREF_2V5
         b.flag((nd[0] + 7 * G, nd[1]), "u")
     b.explain("HOW IT WORKS",
               "TL431 with REF tied to K: a 2.495 V shunt reference (A grade +-1 %) at VREF+, so the ADC full scale does not depend on the 3.3 V rail.",
@@ -462,7 +471,7 @@ def pages(D, repo):
     h5_mcu = mcu_block(D, "h5", "MCU_ST_STM32H5:STM32H563VITx", "STM32H563VIT6", "Package_QFP:LQFP-100_14x14mm_P0.5mm",
                        dict(mpn="STM32H563VIT6", mfr="STMicroelectronics", alt="STM32H573VIT6 (same pinout, PSA L3)"), H5_PINS)
     h5_mcu.explain("HOW IT WORKS",
-                   "Every MCU pin is labelled with its net; the card-interface nets (IF_...) go to J1. The MCU's own IWDG (hardware mode, set by option byte)",
+                   "Every MCU pin is labelled with its net; the card-interface nets (IF_...) go to {card_connector:J1}. The MCU's own IWDG (hardware mode, set by option byte)",
                    "resets it on a hang - there is no external watchdog. Decoupling per pin, 2 x 2.2 uF on VCAP,",
                    "VDDA through a ferrite, VREF+ = 2.5 V from the reference. HSE 25 MHz and LSE 32.768 kHz (RTC). BOOT0 jumper = USB DFU;",
                    "SWD pads for debugging. Pin map: docs/mcu-card-interface.md.")
@@ -471,11 +480,11 @@ def pages(D, repo):
     c5_mcu = mcu_block(D, "c5", "UC:STM32C5A3VGTx", "STM32C5A3VGT6", "Package_QFP:LQFP-100_14x14mm_P0.5mm",
                        dict(mpn="STM32C5A3VGT6", mfr="STMicroelectronics", notes="DS15137 Rev 3"), C5_PINS)
     c5_mcu.explain("HOW IT WORKS",
-                   "Every MCU pin is labelled with its net; the card-interface nets (IF_...) go to J1. The MCU's own IWDG (hardware mode) resets it on a hang.",
+                   "Every MCU pin is labelled with its net; the card-interface nets (IF_...) go to {card_connector:J1}. The MCU's own IWDG (hardware mode) resets it on a hang.",
                    "VDDA is bonded to VDD inside the C5A3;",
                    "VREF+ = 2.5 V from the reference; 2.2 uF on VCAP. No VBAT pin: the RTC is the PCF8523 block. BOOT0 jumper = bootloader.")
     c5_blocks = [card_connector(D, rows, "c5", ("10k", "10k"), ("DNP", "10k"), conn), c5_mcu.finish(), extra_io(D),
-                 nor_flash(D, "c5"), usb_c(D), card_support(D, flag=False), rtc_c5(D)]
+                 nor_flash(D, "c5"), usb_c(D), card_support(D), rtc_c5(D)]
     h5, _ = make_page(D, "mcu_card_h5", "MCU card - STM32H563 / H573 (model with Ethernet)", h5_blocks, 5000)
     c5, _ = make_page(D, "mcu_card_c5", "MCU card - STM32C5A3 (model without Ethernet)", c5_blocks, 7000)
     return h5, c5

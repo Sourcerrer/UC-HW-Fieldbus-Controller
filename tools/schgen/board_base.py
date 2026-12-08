@@ -197,7 +197,7 @@ def output_enable(D):
     b.explain("HOW IT WORKS",
               "There is no external watchdog: the MCU's own IWDG (hardware mode, started by option byte, cannot be stopped by firmware)",
               "resets the MCU on a hang. While the MCU is in reset its pins float: R5 pulls OUT_EN low, Q2 turns off and Q1 opens",
-              "the relay coil supply 5V_RLY; the high-side outputs turn off through the TPS274160B's internal EN pull-downs (IO-4).")
+              "the relay coil supply 5V_RLY; the high-side outputs turn off through the TPS4H160B's internal IN pull-downs (IO-4).")
     b.explain('', 'CONNECTS TO THE MCU', *mcu_note(['IF_OUT_EN'], CONN_PIN))
     return b.finish()
 
@@ -394,17 +394,20 @@ def analog_inputs(D):
 
 # ====================================================================== high-side outputs
 def hs_outputs(D):
-    b = Block(D, "hs_outputs", "High-side outputs HS1-HS4 - TPS274160B, current sense, fault, field 24 V")
+    b = Block(D, "hs_outputs", "High-side outputs HS1-HS4 - TPS4H160B, current sense, fault, field 24 V")
     ux, uy = 71.12, 50.8
-    u = b.add(S("UC:TPS274160B", "TPS274160BRLHR", "UC:TI_WQFN-28-1EP_4x5mm_P0.5mm_EP2.55x3.55mm_RLH0028A",
-                "TPS274160BRLHR", "Texas Instruments",
-                notes="PWM: datasheet gives no maximum - keep to a few hundred Hz"), "U1", ux, uy)
+    u = b.add(S("UC:TPS4H160B", "TPS4H160BQPWPRQ1",
+                "Package_SO:HTSSOP-28-1EP_4.4x9.7mm_P0.65mm_EP2.85x5.4mm_ThermalVias",
+                "TPS4H160BQPWPRQ1", "Texas Instruments",
+                alt="TI TPS274160BRLHR (same functions, WQFN, not pin-compatible)",
+                notes="quad 40 V AEC-Q100; PWM: keep to a few hundred Hz; TI thermal pad 2.94 x 5.62 mm - footprint EP to check"),
+              "U1", ux, uy)
     u.field_at = {"Value": (0, 0, None)}       # part number inside the body: the pins below carry R8, R9 and grounds
     # MCU side: fan the 2.54 mm pins out to 5.08 mm rows
-    rows = [("27", "IF_HS_IN1", "R1", "10k", "TI: 10 k series in every MCU line"), ("28", "IF_HS_IN2", "R2", "10k", ""),
-            ("1", "IF_HS_IN3", "R3", "10k", ""), ("2", "IF_HS_IN4", "R4", "10k", ""),
-            ("4", "HS_SEL1", "R5", "10k", "SEH:SEL 00=CH1 01=CH2 10=CH3 11=CH4"), ("3", "HS_SEL2", "R6", "10k", ""),
-            ("11", "+3V3", "R7", "10k", "diagnostics always on")]
+    rows = [("3", "IF_HS_IN1", "R1", "10k", "TI: 10 k series in every MCU line"), ("4", "IF_HS_IN2", "R2", "10k", ""),
+            ("5", "IF_HS_IN3", "R3", "10k", ""), ("6", "IF_HS_IN4", "R4", "10k", ""),
+            ("7", "HS_SEL1", "R5", "10k", "SEH:SEL 00=CH1 01=CH2 10=CH3 11=CH4"), ("8", "HS_SEL2", "R6", "10k", ""),
+            ("14", "+3V3", "R7", "10k", "DIAG_EN: diagnostics always on")]
     starts = b.fanout([b.P(u, r[0]) for r in rows], "l", pitch=3 * G, anchor="bottom")    # FAULT and CS below stay free
     xc = min(s[0] for s in starts) - G
     for (pin, net, ref, val, nt), st in zip(rows, starts):
@@ -415,9 +418,9 @@ def hs_outputs(D):
             b.rail("+3V3", e, "l")
         else:
             b.lab(net, e, "l")
-    b.pin_lab(u, "5", "HS_FLT_N", 2)
+    b.pin_lab(u, "9", "HS_FLT_N", 2)
     pull_up(b, "HS_FLT_N", "R12", ux - 12 * G, uy + 14 * G, note="FAULT is open drain")
-    cs = b.P(u, "6")
+    cs = b.P(u, "10")
     n1 = b.w(cs, (cs[0] - 2 * G, cs[1]))
     b.shunt(R("536", notes="1 %: 1.35 A -> 2.41 V (K_CS 300)"), "R10", n1)
     b.shunt(C("1n"), "C1", (n1[0] - 2 * G, n1[1]))
@@ -432,19 +435,19 @@ def hs_outputs(D):
     b.gnd(b.P(cl, "A"))
     b.lab("IF_HS_IS", b.w((xa, e[1]), (xa - 3 * G, e[1])), "l")
     # straps and ground (bottom pins)
-    r8 = b.shunt(R("10k", notes="auto-retry after thermal shutdown"), "R8", b.P(u, "10"))
+    r8 = b.shunt(R("10k", notes="auto-retry after thermal shutdown"), "R8", b.P(u, "13"))
     r8.field_at = {"Reference": (-2.54, -1.27, "right"), "Value": (-2.54, 1.27, "right")}      # text left of R8
-    b.shunt(R("1k", notes="I_LIM = 2000 V / R_CL = 2.0 A per channel"), "R9", b.P(u, "7"), drop=2 * G)
-    gp = [b.P(u, p) for p in ("9", "26", "29")]          # GND, GND, EP joined to one ground symbol
+    b.shunt(R("1k", notes="I_LIM = 2000 V / R_CL = 2.0 A per channel"), "R9", b.P(u, "11"), drop=2 * G)
+    gp = [b.P(u, p) for p in ("1", "12", "29")]          # GND, GND, EP joined to one ground symbol
     yb = gp[0][1] + G
     for p in gp:
         b.w(p, (p[0], yb))
     b.w((gp[0][0], yb), (gp[-1][0], yb))
     b.gnd((gp[-1][0], yb))
-    for p in ("8", "16", "21"):
+    for p in ("2", "19", "24"):
         b.nc(u, p)
     # field supply
-    vs = [b.P(u, p) for p in ("17", "18", "19", "20")]
+    vs = [b.P(u, p) for p in ("20", "21", "22", "23")]
     top = vs[0][1] - G
     for p in vs:
         b.w(p, (p[0], top))
@@ -453,9 +456,9 @@ def hs_outputs(D):
     b.decap(C("10n", notes="50 V"), "C2", ux + 40 * G, uy - 12 * G, rail="24V_FIELD")
     b.decap(C("100n", notes="50 V"), "C3", ux + 46 * G, uy - 12 * G, rail="24V_FIELD")
     # outputs: pair the pins, fan out into lanes
-    pairs = [("24", "25"), ("22", "23"), ("14", "15"), ("12", "13")]
+    pairs = [("28", "27"), ("26", "25"), ("18", "17"), ("16", "15")]
     lane_y = [None, uy + 4 * G, uy + 10 * G, uy + 16 * G]
-    xj = b.P(u, "24")[0] + G
+    xj = b.P(u, "28")[0] + G
     x_fan = [None, xj + 5 * G, xj + 3 * G, xj + G]
     for k, (pa, pb) in enumerate(pairs):
         p1, p2 = b.P(u, pa), b.P(u, pb)
@@ -484,7 +487,7 @@ def hs_outputs(D):
         b.pin_lab(t, str(i), "HS_OUT%d" % i, 2)
     for p in ("5", "6"):
         b.rail("GND", b.stub(t, p, 2), "l")
-    b.explain('HOW IT WORKS', 'U1 switches the field 24 V to four loads (1.35 A each; current limit 2.0 A set by R9). EN1-EN4 come straight from MCU timer pins through 10 k; in reset they float and the internal pull-downs keep the outputs off.', 'Current sense: SEL/SEH (from the MCU) pick a channel; CS sources I_out / 300 into R10 (2.41 V at 1.35 A). R11 + D1 keep the 6.5 V fault level off the ADC.', 'FAULT (open drain, pulled up by R12) goes to the MCU. Each output: TVS for inductive kick and surge, 22 nF, LED driven from the output.')
+    b.explain('HOW IT WORKS', 'U1 switches the field 24 V to four loads (1.35 A each; current limit 2.0 A set by R9). IN1-IN4 come straight from MCU timer pins through 10 k; in reset they float and the internal pull-downs keep the outputs off.', 'Current sense: SEL/SEH (from the MCU) pick a channel; CS sources I_out / 300 into R10 (2.41 V at 1.35 A). R11 + D1 keep the 6.5 V fault level off the ADC.', 'FAULT (open drain, pulled up by R12) goes to the MCU. Each output: TVS for inductive kick and surge, 22 nF, LED driven from the output.')
     b.explain('', 'CONNECTS TO THE MCU', *mcu_note(['IF_HS_IN1', 'IF_HS_IN2', 'IF_HS_IN3', 'IF_HS_IN4', 'IF_HS_IS'], CONN_PIN))
     return b.finish()
 

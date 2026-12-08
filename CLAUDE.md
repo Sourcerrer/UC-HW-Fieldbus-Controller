@@ -7,8 +7,9 @@ Read first, from the umbrella repo (this repo sits at `modules/fieldbus-controll
 ## Boards and the MCU-card interface
 - Two standard PCBs: base card + raised plug-in MCU card. The battery + charger board is its own repo.
 - The MCU-card interface (`docs/mcu-card-interface.md` + `docs/card-interface.csv`) is the contract between them. It is MCU-neutral: every signal is a function any candidate MCU provides. Change it only by bumping its version; v1 freezes with the first base-card fab.
-- All three boards are in one KiCad project, `fieldbus-controller/`, as exactly three schematic files, one per board (owner, 2026-11-30: "this should have only three schematics"): `fieldbus-controller.kicad_sch` (base card, project root), `mcu_card_h5.kicad_sch`, `mcu_card_c5.kicad_sch`. Each board is its own PCB. Circuits are framed blocks on the board's page, not sub-sheets.
-- Card-connector nets use the signal names from `card-interface.csv` (prefix `IF_`). Run the interface check (`tools/schgen/check_interface.py` on a `kicad-cli` netlist) after any change.
+- One KiCad project per board (owner, 2026-12-07; was one shared project, 2026-11-30): `fieldbus-controller/fieldbus-controller.kicad_sch` (base card), `mcu_card_h5/mcu_card_h5.kicad_sch`, `mcu_card_c5/mcu_card_c5.kicad_sch` - still exactly three schematics, one page each. Each board is its own PCB. Circuits are framed blocks on the board's page, not sub-sheets.
+- References are numbered from 1 on every board (C1, R1 ...), per prefix, in block order (owner, 2026-12-07). A note naming a part of another block writes `{block:REF}`.
+- Card-connector nets use the signal names from `card-interface.csv` (prefix `IF_`). Run the interface check (`tools/schgen/check_interface.py` on the three boards' `kicad-cli` netlists) after any change.
 - MCU cards: the STM32H5 card (H563 / H573, same pinout) for the model with Ethernet (≥ 2 MB flash / ≥ 640 KB RAM, PRD BASE-10 update 10) and the 5 prototypes (H563); the STM32C5A3 card (or the H5 card with an H523) for the model without Ethernet — the standard pick is still open. Motor control is a separate motor-control card (IO-10 update 5); the DRV8873S provision on the base card is gone.
 
 ## KiCad

@@ -1,5 +1,6 @@
 """Assemble finished blocks onto one board page: framed, titled, packed in rows."""
 import math
+import re
 
 from draw import _rot
 from schgen import Sheet, U, snap
@@ -81,17 +82,39 @@ def make_page(design, name, title, blocks, start_base, width=None, order=None):
     page = Sheet(design, name, title=title)
     boxes = []
     base = start_base
+    count, glob_names = {}, {}           # one board: every prefix (C, R, U ...) counts from 1 (owner, 2026-12-07)
     for blk in blocks:
+        names = {}
+        local = []
         for c in blk.comps:
             if not c.lib_id.startswith("power:"):
                 pre = c.ref.rstrip("0123456789")
-                num = int(c.ref[len(pre):])
-                assert num < 100, (blk.name, c.ref)
-                c.ref_fixed = "%s%d" % (pre, base + num)
+                local.append((pre, int(c.ref[len(pre):]), c))
+        for pre, num, c in sorted(local, key=lambda t: (t[0], t[1])):     # block order, then block-local order
+            if c.ref not in names:
+                count[pre] = count.get(pre, 0) + 1
+                names[c.ref] = "%s%d" % (pre, count[pre])
+            c.ref_fixed = names[c.ref]
+        glob_names.update({(blk.name, k): v for k, v in names.items()})
+        # notes name parts by their block-local reference: rewrite them to the board references
+        rx = re.compile(r"(?<!:)\b(?:%s)\b(?! card)" % "|".join(sorted(map(re.escape, names), key=len, reverse=True))) if names else None
+        if rx:
+            for it in blk.items:
+                if it and it[0] == "text":
+                    it[1] = Q(rx.sub(lambda m: names[m.group(0)], str(it[1])))
+            for c in blk.comps:
+                if c.fields.get("Notes"):
+                    c.fields = dict(c.fields, Notes=rx.sub(lambda m: names[m.group(0)], c.fields["Notes"]))
         x0, y0, x1, y1 = _bbox(blk)
         x1 = max(x1, x0 + len(blk.title) * 2.25 + 12)      # room for the block title
         boxes.append((blk, x0, y0, x1 - x0, y1 - y0))
         base += 100
+    # a note may name a part of another block as {block:REF}, e.g. {battery:J1}
+    tok = re.compile(r"\{(\w+):([A-Z]+[0-9]+)\}")
+    for blk in blocks:
+        for it in blk.items:
+            if it and it[0] == "text" and "{" in str(it[1]):
+                it[1] = Q(tok.sub(lambda m: glob_names[(m.group(1), m.group(2))], str(it[1])))
     total = sum(w * h for _, _, _, w, h in boxes)
     width = width or max(700.0, math.sqrt(total * 1.45))
     margin, gap = 20.32, 10.16
