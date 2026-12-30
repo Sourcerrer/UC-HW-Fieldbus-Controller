@@ -38,10 +38,10 @@ pin,signal,function,direction,capability,notes
 37,IF_RS485_TX,UART_TX,out,USART TX,Field RS-485 (CA-IS2092W)
 38,IF_RS485_RX,UART_RX,in,USART RX,
 39,IF_RS485_DE,UART_DE,out,USART hardware DE (GPIO accepted),Receiver enable tied active on the base card
-40,IF_SB_TX,UART_TX,out,USART TX >= 2 Mbit/s,Stack bus (THVD1420)
-41,IF_SB_RX,UART_RX,in,USART RX >= 2 Mbit/s,
+40,IF_SB_TX,UART_TX,out,USART TX 115200 baud,Stack bus (THVD1420)
+41,IF_SB_RX,UART_RX,in,USART RX 115200 baud,
 42,IF_SB_DE,UART_DE,out,USART hardware DE,Kept even if D-39 later drives DE from inverted TXD
-43,IF_4G_TXD,UART_TX,out,USART TX 921.6 kbit/s,4G UART link (02_Specifications section 2)
+43,IF_4G_TXD,UART_TX,out,USART TX 921.6 kbit/s,4G UART link (02_Specifications section 2); unfitted fallback since 2026-12-29 (D-29)
 44,IF_4G_RXD,UART_RX,in,USART RX,
 45,IF_4G_RTS,UART_RTS,out,USART hardware flow control,
 46,IF_4G_CTS,UART_CTS,in,USART hardware flow control,

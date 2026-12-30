@@ -54,7 +54,7 @@ Root sheet: block diagram, card connector (`IF_*` nets), mounting holes.
 | `rs485_iso` | CA-IS2092W, SM712, PTC, termination and bias DIP |
 | `can_iso` | CA-IS2062A, ESD2CANFD24, split-termination DIP |
 | `stack_bus` | 2 × Micro-Fit headers (part per D-34), THVD1420 |
-| `modem_link` | 2 × 4 Micro-Fit, TPD4E05U06 ×2 |
+| `modem_link` | 2 × 4 Micro-Fit, TPD4E05U06 ×2. **Not fitted** (owner, 2026-12-29; D-29); removed once the modem test S-9 passes |
 | `battery_socket` | 2 × 4 socket per `02_Specifications.md` §3 |
 | `i2c_port` | Unfitted header for the motor-control card: 3.3 V, GND, SDA, SCL, INT; footprints for pull-ups, series resistors and ESD |
 | `status_leds` | ERR, BUS from MCU GPIOs (pins open) |

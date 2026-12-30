@@ -5,7 +5,7 @@ import os
 from draw import Block, G
 from pinmap import mcu_note
 from parts import (S, R, C, LED, SCHOTTKY, TVS33, TVS33CA, ZENER12, D4148, BAT54S, PFET_REV, AO3400, AO3401, PTC185,
-                   PTC50, PTC100, TERM, TERM5, SOT23)
+                   PTC50, PTC100, RSURGE_56, TERM, TERM5, SOT23)
 
 
 def rev_pfet_input(b, ref_j, ref_f, ref_q, ref_r, ref_d, term_spec, ptc, x, y):
@@ -28,8 +28,8 @@ def rev_pfet_input(b, ref_j, ref_f, ref_q, ref_r, ref_d, term_spec, ptc, x, y):
     return s
 
 
-def pull_down(b, net, ref, x, y, val="100k", note="keeps the line off while the MCU is in reset"):
-    r = b.add(R(val, notes=note), ref, x, y)
+def pull_down(b, net, ref, x, y, val="100k", note="keeps the line off while the MCU is in reset", dnp=False):
+    r = b.add(R(val, notes=note, dnp=dnp), ref, x, y)
     b.lab(net, b.w(b.P(r, "1"), (b.P(r, "1")[0], b.P(r, "1")[1] - G)), "u")
     b.gnd(b.P(r, "2"))
 
@@ -522,15 +522,21 @@ def rs485_iso(D):
     ya, yb = pa[1], pa[1] + 10 * G
     xb = pb[0] + G
     b.w(pb, (xb, pb[1]), (xb, yb))
-    _, at = b.series(PTC100, "F1", pa, gap=4 * G)
-    _, bt = b.series(PTC100, "F2", (xb, yb), gap=3 * G)
-    xs = at[0] + 6 * G
+    # PTCs at the terminal; TVS, termination and bias behind them, so a 24 V miswire trips the PTCs before anything burns
+    xs = pa[0] + 11 * G
     sm = b.add_at(S("Diode:SM712_SOT23", "SM712", SOT23, "SM712.TCT", "Semtech"), "D1", "A1", (xs, ya + 4 * G))
     b.w((xs, ya), b.P(sm, "A1"))
     a2 = b.P(sm, "A2")
     b.w(a2, (a2[0], yb))
     b.gnd(b.P(sm, "common"), "d", "GND_485")
-    xe = xs + 18 * G
+    xf = a2[0] + 3 * G
+    b.w(pa, (xf, ya))
+    b.w((xb, yb), (xf, yb))
+    b.lab("485_A", (xs - 2 * G, ya), "u")
+    b.lab("485_B", (xs - 2 * G, yb), "u")
+    _, at = b.series(PTC100, "F1", (xf, ya), gap=G)
+    _, bt = b.series(PTC100, "F2", (xf, yb), gap=G)
+    xe = xs + 24 * G
     b.w(at, (xe, ya))
     b.w(bt, (xe, yb))
     b.lab("RS485_A", (xe - 2 * G, ya), "u")
@@ -542,21 +548,33 @@ def rs485_iso(D):
     b.gnd(b.stub(t, "3", 1), "d", "GND_485")
     # termination and bias (DIP switch)
     sw = b.add(S("Switch:SW_DIP_x03", "TERM BIAS", "Button_Switch_SMD:SW_DIP_SPSTx03_Slide_6.7x9.18mm_W8.61mm_P2.54mm_LowProfile",
-                 "219-3MSTR", "CTS", notes="1 = 120 R termination, 2 = bias A up, 3 = bias B down"), "SW1", ux + 2 * G, uy + 30)
-    _, e1 = b.series(R("120", "1206"), "R3", b.P(sw, "1"), gap=G, d="l", a="2", b="1")
-    b.lab("RS485_A", e1, "l")
-    _, e2 = b.series(R("680"), "R4", b.P(sw, "2"), gap=5 * G, d="l", a="2", b="1")
-    b.rail("VISO_485", e2, "l")
-    _, e3 = b.series(R("680"), "R5", b.P(sw, "3"), gap=G, d="l", a="2", b="1")
-    b.lab("RS485_B", e3, "l")
-    b.lab("RS485_B", b.stub(sw, "6", 1), "r")
-    b.lab("RS485_A", b.stub(sw, "5", 3), "r")
-    b.gnd(b.stub(sw, "4", 1), "d", "GND_485")
+                 "219-3MSTR", "CTS", notes="1 = 120 R termination, 2 = bias A up, 3 = bias B down"), "SW1", ux + 2 * G, uy + 35.56)
+    for pin, net in (("1", "485_TERM"), ("2", "485_BIAS_A"), ("3", "485_BIAS_B")):
+        b.pin_lab(sw, pin, net, 1)
+    b.lab("485_B", b.stub(sw, "6", 1), "r")
+    b.lab("485_A", b.stub(sw, "5", 1), "r")
+    b.gnd(b.stub(sw, "4", 3), "d", "GND_485")
+    # termination 2 x 56 R + PTC (24 V across A and B is 0.2 A: the PTC trips in about 1 s), bias 2 x 680 R
+    xr, yr = ux + 20 * G, uy + 35.56 - G
+    b.lab("485_A", (xr, yr), "l")
+    _, e = b.series(PTC50, "F3", (xr, yr), gap=G)
+    _, e = b.series(RSURGE_56, "R3", e, gap=G)
+    _, e = b.series(RSURGE_56, "R6", e, gap=G)
+    b.lab("485_TERM", b.w(e, (e[0] + G, e[1])), "r")
+    for ref, net, out, dy in (("R4", None, "485_BIAS_A", 4 * G), ("R5", "485_B", "485_BIAS_B", 8 * G)):
+        p = (xr, yr + dy)
+        if net:
+            b.lab(net, p, "l")
+        else:
+            b.rail("VISO_485", p, "u")
+        _, e = b.series(R("680", notes="fail-safe bias"), ref, p, gap=G)
+        b.lab(out, b.w(e, (e[0] + G, e[1])), "r")
     b.decap(C("100n"), "C1", ux - 12 * G, uy - 10 * G, rail="+5V")
     b.decap(C("10u", "0805"), "C2", ux - 9 * G, uy - 10 * G, rail="+5V")
     b.decap(C("100n"), "C3", ux + 12 * G, uy - 10 * G, rail="VISO_485", gnd="GND_485")
     b.decap(C("10u", "0805"), "C4", ux + 15 * G, uy - 10 * G, rail="VISO_485", gnd="GND_485")
-    b.explain('HOW IT WORKS', 'U1 isolates the field RS-485 (3.75 kVrms) and makes its own bus-side supply (VISO 5 V). DI/DE come from UART5 (hardware DE).', '~RE is tied low, so the receiver always listens; RO swings to 5 V and R1/R2 divide it to 3.3 V for the MCU.', 'Bus side: F1/F2 PTCs and the SM712 TVS against surge; SW1 switches 120 R termination (1) and fail-safe bias (2, 3) (FB-4).')
+    b.explain('HOW IT WORKS', 'U1 isolates the field RS-485 (3.75 kVrms) and makes its own bus-side supply (VISO 5 V). DI/DE come from UART5 (hardware DE).', '~RE is tied low, so the receiver always listens; RO swings to 5 V and R1/R2 divide it to 3.3 V for the MCU.', 'Bus side: F1/F2 PTCs at the terminal, the SM712 TVS, termination and bias behind them, so a 24 V miswire trips the PTCs before',
+              'anything burns. SW1 switches the 120 R termination (1: F3, R3, R6) and the fail-safe bias (2, 3: R4, R5) (FB-4).')
     b.explain('', 'CONNECTS TO THE MCU', *mcu_note(['IF_RS485_TX', 'IF_RS485_RX', 'IF_RS485_DE'], CONN_PIN))
     return b.finish()
 
@@ -595,7 +613,7 @@ def can_iso(D):
     b.gnd(b.P(es, "common"), "d", "GND_CAN")
     # split termination: CANH - R1 - SW1(1-4) - SPLIT - SW1(2-3) - R2 - CANL; SPLIT - 4.7 nF - GND_CAN
     xr = a2[0] + 6 * G
-    r1 = b.add_at(R("60.4", "1206"), "R1", "1", (xr, yh))
+    r1 = b.add_at(RSURGE_56, "R1", "1", (xr, yh))
     sw = b.add_at(S("Switch:SW_DIP_x02", "TERM", "Button_Switch_SMD:SW_DIP_SPSTx02_Slide_6.7x6.64mm_W8.61mm_P2.54mm_LowProfile",
                     "219-2MSTR", "CTS", notes="both on = 120 R split termination"), "SW1", "4",
                   (xr, b.P(r1, "2")[1] + G), rot=90)
@@ -605,8 +623,11 @@ def can_iso(D):
     b.w(p2, sp)
     b.shunt(C("4.7n"), "C7", sp, to="GND_CAN")
     xr2 = p3[0] + 3 * G
-    r2 = b.add_at(R("60.4", "1206"), "R2", "1", (xr2, yl), rot=180)
-    b.w(b.P(r2, "2"), (xr2, p3[1] - G), (p3[0], p3[1] - G), p3)
+    r2 = b.add_at(RSURGE_56, "R2", "1", (xr2, yl), rot=180)
+    f1 = b.add_at(PTC50, "F1", "1", b.P(r2, "2"), rot=180)        # 24 V across the lines is 0.2 A: trips in about 1 s
+    for c in (r2, f1):                                            # turned 180 degrees: justification flips
+        c.field_at = {"Reference": (2.54, -1.27, "right"), "Value": (2.54, 1.27, "right")}
+    b.w(b.P(f1, "2"), (xr2, p3[1] - G), (p3[0], p3[1] - G), p3)
     xe = xr2 + 6 * G
     b.w(ph, (xe, yh))
     b.w((xl, yl), (xe, yl))
@@ -621,7 +642,8 @@ def can_iso(D):
     b.decap(C("100n"), "C4", ux + 11 * G, uy - 9 * G, rail="VISO_CAN", gnd="GND_CAN")
     b.decap(C("10u", "0805"), "C5", ux + 14 * G, uy - 9 * G, rail="VISO_CAN", gnd="GND_CAN")
     b.decap(C("1u", notes="VISOIN"), "C6", ux + 17 * G, uy - 9 * G, rail="VISO_CAN", gnd="GND_CAN")
-    b.explain('HOW IT WORKS', 'U1 isolates CAN FD (2.5 kVrms) with its own DC-DC (VISO 5 V). TXD/RXD run at 3.3 V (VDDL) from FDCAN1.', 'D1 protects CANH/CANL against ESD. SW1 switches the split termination: 2 x 60.4 R with 4.7 nF to the bus ground (FB-4).')
+    b.explain('HOW IT WORKS', 'U1 isolates CAN FD (2.5 kVrms) with its own DC-DC (VISO 5 V). TXD/RXD run at 3.3 V (VDDL) from FDCAN1.', 'D1 protects CANH/CANL against ESD. SW1 switches the split termination: 2 x 56 R with 4.7 nF to the bus ground (FB-4).',
+              'With the termination on, a 24 V miswire trips F1 in about 1 s and saves R1 / R2 (calculated; place F1 next to them).')
     b.explain('', 'CONNECTS TO THE MCU', *mcu_note(['IF_CAN_TX', 'IF_CAN_RX'], CONN_PIN))
     return b.finish()
 
@@ -654,32 +676,34 @@ def stack_bus(D):
         b.rail("GND", b.stub(j, "2", 2), "l")
         b.pin_lab(j, "3", "SB_A", 2)
         b.pin_lab(j, "4", "SB_B", 2)
-    b.explain('HOW IT WORKS', 'Non-isolated RS-485 between modules at 2 Mbit/s: DI/RO/DE from USART3 (hardware DE); ~RE low = always listening.', 'J1 and J2 pass BUS_V, GND, A, B straight through, so modules stack in any order. R1 keeps the driver off in reset;', 'R2 (unfitted) is a termination option, only if the 5-module signal test needs it (02_Specifications S-1).')
+    b.explain('HOW IT WORKS', 'Non-isolated RS-485 between modules at 115,200 baud: DI/RO/DE from USART3 (hardware DE); ~RE low = always listening.', 'J1 and J2 pass BUS_V, GND, A, B straight through, so modules stack in any order. R1 keeps the driver off in reset;', 'R2 (unfitted) is a termination option, only if the 5-module signal test needs it (02_Specifications S-1).',
+              'Only modules connect here, the 4G modem card included; never field devices (owner, 2026-12-28). Token passing, encrypted',
+              '(02_Specifications 1.4, 1.5).')
     b.explain('', 'CONNECTS TO THE MCU', *mcu_note(['IF_SB_TX', 'IF_SB_RX', 'IF_SB_DE'], CONN_PIN))
     return b.finish()
 
 
 # ====================================================================== 4G link
 def modem_link(D):
-    b = Block(D, "modem_link", "4G UART link to the 4G modem card (02_Specifications 2)")
+    b = Block(D, "modem_link", "4G UART link - NOT FITTED, fallback only (02_Specifications 2)")
     sigs = [("IF_4G_TXD", "L_TXD"), ("IF_4G_RXD", "L_RXD"), ("IF_4G_RTS", "L_RTS"), ("IF_4G_CTS", "L_CTS"),
             ("4G_PWRKEY", "L_PWRKEY"), ("4G_RESET", "L_RESET")]
     for i, (a, l) in enumerate(sigs):
         y = 15.24 + i * 2 * G
         b.lab(a, (20.32, y), "l")
-        _, e = b.series(R("100", notes="series resistor, ESD current limit"), "R%d" % (i + 1), (20.32, y), gap=G)
+        _, e = b.series(R("100", notes="series resistor, ESD current limit", dnp=True), "R%d" % (i + 1), (20.32, y), gap=G)
         b.lab(l, b.w(e, (e[0] + 2 * G, y)), "r")
     j = b.add(S("Connector_Generic:Conn_02x04_Odd_Even", "4G LINK",
                 "Connector_Molex:Molex_Micro-Fit_3.0_43045-0800_2x04_P3.00mm_Horizontal", "43045-0800", "Molex",
-                notes="pin map per 02_Specifications 2.3; check the numbering"), "J1", 96.52, 22.86)
+                notes="pin map per 02_Specifications 2.3; check the numbering", dnp=True), "J1", 96.52, 22.86)
     for p, n in (("2", "L_TXD"), ("3", "L_RXD"), ("4", "L_RTS"), ("5", "L_CTS"), ("6", "L_PWRKEY"), ("7", "L_RESET")):
         b.pin_lab(j, p, n, 2)
     b.rail("GND", b.stub(j, "1", 2), "l")
     b.rail("GND", b.stub(j, "8", 2), "r")
-    pull_down(b, "4G_PWRKEY", "R7", 2.54, 63.5, note="modem key not pressed while the MCU is in reset")
-    pull_down(b, "4G_RESET", "R8", 12.7, 63.5, note="modem not reset while the MCU is in reset")
+    pull_down(b, "4G_PWRKEY", "R7", 2.54, 63.5, note="modem key not pressed while the MCU is in reset", dnp=True)
+    pull_down(b, "4G_RESET", "R8", 12.7, 63.5, note="modem not reset while the MCU is in reset", dnp=True)
     esd = S("Power_Protection:TPD4E05U06DQA", "TPD4E05U06DQAR", "Package_SON:USON-10_2.5x1.0mm_P0.5mm", "TPD4E05U06DQAR",
-            "Texas Instruments", alt="Semtech RClamp0524PATCT")
+            "Texas Instruments", alt="Semtech RClamp0524PATCT", dnp=True)
     for k, (ref, nets) in enumerate((("U1", ("L_TXD", "L_RXD", "L_RTS", "L_CTS")), ("U2", ("L_PWRKEY", "L_RESET", None, None)))):
         e = b.add(esd, ref, 45.72 + k * 50.8, 60.96)
         for p, n in zip(("1", "2", "4", "5"), nets):
@@ -691,7 +715,9 @@ def modem_link(D):
         b.gnd(b.P(e, "8"))
         for p in ("6", "7", "9", "10"):
             b.nc(e, p)
-    b.explain('HOW IT WORKS', 'UART with RTS/CTS to the 4G modem card (921.6 kbit/s), plus PWRKEY and RESET from the MCU (pulled low in reset).', '100 R series resistors and TVS arrays protect every line at the connector (EMC-2).')
+    b.explain('HOW IT WORKS', 'Not fitted (owner, 2026-12-28): the 4G modem card joins the stack bus like every other module. The footprints stay as a fallback',
+              'until the modem test passes (02_Specifications S-9); then this block is removed.',
+              'If fitted: UART with RTS/CTS (921.6 kbit/s), PWRKEY and RESET, 100 R series resistors and TVS arrays on every line (EMC-2).')
     b.explain('', 'CONNECTS TO THE MCU', *mcu_note(['IF_4G_TXD', 'IF_4G_RXD', 'IF_4G_RTS', 'IF_4G_CTS'], CONN_PIN))
     return b.finish()
 

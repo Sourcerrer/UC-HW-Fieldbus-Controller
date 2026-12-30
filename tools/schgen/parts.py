@@ -13,9 +13,17 @@ def S(lib, val, fp, mpn="", mfr="", alt="", notes="", dnp=False, in_bom=True):
             "f": {"MPN": mpn, "Manufacturer": mfr, "MPN_Alt": alt, "Notes": notes}}
 
 
+def rcode(val):
+    """Yageo value code: the multiplier letter replaces the decimal point (4.7k -> 4K7, 10k -> 10K, 100 -> 100R)."""
+    v = val.upper()
+    if v[-1] not in "KM":
+        return v.replace(".", "R") if "." in v else v + "R"
+    return v[:-1].replace(".", v[-1]) if "." in v else v
+
+
 def R(val, size="0603", mpn=None, mfr="Yageo", notes="", dnp=False):
     if mpn is None:
-        code = val.replace(".", "R").upper()
+        code = rcode(val)
         mpn = {"0603": "RC0603FR-07%sL", "1206": "RC1206FR-07%sL"}.get(size, "%s") % code
     return S("Device:R", val, FPR[size], mpn, mfr, notes=notes, dnp=dnp)
 
@@ -50,8 +58,11 @@ PFET_REV = S("Transistor_FET:ZXMP4A16G", "DMP6023LE-13", "Package_TO_SOT_SMD:SOT
 AO3400 = S("Transistor_FET:AO3400A", "AO3400A", SOT23, "AO3400A", "Alpha & Omega")
 AO3401 = S("Transistor_FET:AO3401A", "AO3401A", SOT23, "AO3401A", "Alpha & Omega")
 PTC185 = S("Device:Polyfuse", "1.85A", "Fuse:Fuse_2920_7451Metric", "MF-LSMF185/33X-2", "Bourns")
-PTC50 = S("Device:Polyfuse", "50mA", "Fuse:Fuse_1206_3216Metric", "MF-USMF005-2", "Bourns")
-PTC100 = S("Device:Polyfuse", "100mA", "Fuse:Fuse_1206_3216Metric", "MF-USMF010-2", "Bourns")
+RSURGE_56 = S("Device:R", "56", FPR["1206"], "ERJ-P08F56R0V", "Panasonic", "Vishay CRCW120656R0FKEAHP (pulse-proof, drop-in)",
+              notes="half of the 120 R termination, 0.66 W pulse-proof: stands 24 V until the PTC trips")
+PTC50 = S("Device:Polyfuse", "50mA", "Fuse:Fuse_1206_3216Metric", "MF-NSMF005/60X-2", "Bourns",
+          alt="Littelfuse 1206L005/60 (check hold current)", notes="60 V, 50 mA hold, 1206")
+PTC100 = S("Device:Polyfuse", "100mA", "Fuse:Fuse_1206_3216Metric", "MF-NSMF010/60X-2", "Bourns", notes="60 V, 100 mA hold, 1206")
 FB220 = S("Device:FerriteBead", "220R@100MHz", "Inductor_SMD:L_0603_1608Metric", "BLM18PG221SN1D", "Murata")
 TB = "TerminalBlock_Phoenix:TerminalBlock_Phoenix_MKDS-1-%d-3.81_1x%02d_P3.81mm_Horizontal"
 
